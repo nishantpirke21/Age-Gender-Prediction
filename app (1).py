@@ -16,6 +16,78 @@ st.set_page_config(
 st.title("👤 Age and Gender Detection")
 st.write("Upload a face image to predict age and gender.")
 
+
+
+# ---------------- CUSTOM CSS ----------------
+
+st.markdown("""
+<style>
+
+/* Main background */
+.stApp {
+    background: linear-gradient(135deg, #0f172a, #172554);
+    color: #ffffff;
+}
+
+/* Main heading */
+h1 {
+    color: #60a5fa !important;
+    text-align: center;
+    font-weight: 800;
+}
+
+/* Subheadings */
+h2, h3 {
+    color: #93c5fd !important;
+}
+
+/* Description */
+p {
+    color: #cbd5e1;
+}
+
+/* Upload section */
+[data-testid="stFileUploader"] {
+    background: #1e293b;
+    border: 1px dashed #60a5fa;
+    border-radius: 12px;
+    padding: 15px;
+}
+
+/* Buttons */
+.stButton > button {
+    width: 100%;
+    background: linear-gradient(90deg, #2563eb, #7c3aed);
+    color: white;
+    border: none;
+    border-radius: 10px;
+    padding: 12px;
+    font-weight: bold;
+    transition: 0.3s;
+}
+
+.stButton > button:hover {
+    background: linear-gradient(90deg, #1d4ed8, #6d28d9);
+    color: white;
+    border: none;
+}
+
+/* Metric cards */
+[data-testid="stMetric"] {
+    background: #1e293b;
+    padding: 20px;
+    border-radius: 12px;
+    border: 1px solid #334155;
+}
+
+/* Image corners */
+[data-testid="stImage"] img {
+    border-radius: 12px;
+}
+
+</style>
+""", unsafe_allow_html=True)
+
 # ---------------- LOAD MODEL ----------------
 
 MODEL_PATH = "best_model.keras"

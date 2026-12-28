@@ -13,87 +13,23 @@ st.set_page_config(
     layout="centered"
 )
 
-st.title("👤 Age and Gender Detection")
-st.write("Upload a face image to predict age and gender.")
+# ---------------- MODEL CONFIGURATION ----------------
 
+MODEL_PATH = "best_age_gender_model.keras"
 
+IMG_HEIGHT = 128
+IMG_WIDTH = 128
 
-# ---------------- CUSTOM CSS ----------------
-
-st.markdown("""
-<style>
-
-/* Main background */
-.stApp {
-    background: linear-gradient(135deg, #0f172a, #172554);
-    color: #ffffff;
+gender_dict = {
+    0: "Male",
+    1: "Female"
 }
-
-/* Main heading */
-h1 {
-    color: #60a5fa !important;
-    text-align: center;
-    font-weight: 800;
-}
-
-/* Subheadings */
-h2, h3 {
-    color: #93c5fd !important;
-}
-
-/* Description */
-p {
-    color: #cbd5e1;
-}
-
-/* Upload section */
-[data-testid="stFileUploader"] {
-    background: #1e293b;
-    border: 1px dashed #60a5fa;
-    border-radius: 12px;
-    padding: 15px;
-}
-
-/* Buttons */
-.stButton > button {
-    width: 100%;
-    background: linear-gradient(90deg, #2563eb, #7c3aed);
-    color: white;
-    border: none;
-    border-radius: 10px;
-    padding: 12px;
-    font-weight: bold;
-    transition: 0.3s;
-}
-
-.stButton > button:hover {
-    background: linear-gradient(90deg, #1d4ed8, #6d28d9);
-    color: white;
-    border: none;
-}
-
-/* Metric cards */
-[data-testid="stMetric"] {
-    background: #1e293b;
-    padding: 20px;
-    border-radius: 12px;
-    border: 1px solid #334155;
-}
-
-/* Image corners */
-[data-testid="stImage"] img {
-    border-radius: 12px;
-}
-
-</style>
-""", unsafe_allow_html=True)
 
 # ---------------- LOAD MODEL ----------------
 
-MODEL_PATH = "best_model.keras"
-
 @st.cache_resource
-def load_detection_model():
+def load_prediction_model():
+
     if not os.path.exists(MODEL_PATH):
         raise FileNotFoundError(
             f"Model file not found: {MODEL_PATH}"
@@ -106,111 +42,94 @@ def load_detection_model():
 
     return model
 
-try:
-    model = load_detection_model()
-    st.success("Model loaded successfully!")
-except Exception as e:
-    st.error(f"Error loading model: {e}")
-    st.stop()
-
 
 # ---------------- IMAGE PREPROCESSING ----------------
 
 def preprocess_image(image):
 
-    # Get model input dimensions automatically
-    input_shape = model.input_shape
+    # Convert RGB image to grayscale
+    image = image.convert("L")
 
-    height = input_shape[1]
-    width = input_shape[2]
-    channels = input_shape[3]
+    # Resize to match training input
+    image = image.resize(
+        (IMG_WIDTH, IMG_HEIGHT),
+        Image.Resampling.BILINEAR
+    )
 
-    if channels == 1:
-        image = image.convert("L")
-    else:
-        image = image.convert("RGB")
+    # Convert image to NumPy array
+    image_array = np.asarray(
+        image,
+        dtype=np.float32
+    )
 
-    image = image.resize((width, height))
+    # Normalize pixel values
+    image_array = image_array / 255.0
 
-    img_array = np.array(image, dtype=np.float32)
+    # Shape: (1, 128, 128, 1)
+    image_array = np.expand_dims(
+        image_array,
+        axis=(0, -1)
+    )
 
-    img_array = img_array / 255.0
-
-    img_array = np.expand_dims(img_array, axis=0)
-
-    return img_array
+    return image_array
 
 
 # ---------------- PREDICTION ----------------
 
-def predict_image(image):
+def predict_age_gender(model, image):
 
-    img_array = preprocess_image(image)
+    processed_image = preprocess_image(image)
 
-    predictions = model.predict(img_array, verbose=0)
-
-    # Handle multiple model outputs
-    if isinstance(predictions, dict):
-        outputs = predictions
-    elif isinstance(predictions, (list, tuple)):
-        outputs = dict(zip(model.output_names, predictions))
-    else:
-        st.error("Expected separate age and gender model outputs.")
-        return None
-
-    # Identify output heads using their names
-    gender_key = next(
-        (k for k in outputs if "gender" in k.lower()),
-        None
+    predictions = model.predict(
+        processed_image,
+        verbose=0
     )
 
-    age_key = next(
-        (k for k in outputs if "age" in k.lower()),
-        None
-    )
-
-    # Fallback to the original output order:
-    # first output = gender, second output = age
-    if gender_key is None or age_key is None:
-        if len(outputs) < 2:
-            st.error("Could not identify age and gender outputs.")
-            return None
-
-        gender_key = list(outputs.keys())[0]
-        age_key = list(outputs.keys())[1]
-
+    # Extract gender prediction
     gender_probability = float(
-        np.array(outputs[gender_key]).flatten()[0]
+        predictions["gender_out"][0][0]
     )
 
-    predicted_age = float(
-        np.array(outputs[age_key]).flatten()[0]
+    gender_label = int(
+        gender_probability >= 0.5
     )
 
-    # Gender classification
-    if gender_probability > 0.5:
-        gender = "Female"
-    else:
-        gender = "Male"
+    predicted_gender = gender_dict[gender_label]
 
-    confidence = max(
-        gender_probability,
-        1 - gender_probability
-    ) * 100
+    # Extract age prediction
+    age_value = float(
+        predictions["age_out"][0][0]
+    )
 
-    return gender, predicted_age, confidence
+    age_value = float(
+        np.clip(age_value, 0, 116)
+    )
+
+    predicted_age = int(
+        np.rint(age_value)
+    )
+
+    return predicted_gender, predicted_age, gender_probability
 
 
-# ---------------- STREAMLIT USER INTERFACE ----------------
+# ---------------- APPLICATION UI ----------------
+
+st.title("👤 Age and Gender Detection")
+
+st.write(
+    "Upload a face image to predict the person's age and gender."
+)
+
+st.divider()
 
 uploaded_file = st.file_uploader(
-    "Choose a face image",
+    "Upload an image",
     type=["jpg", "jpeg", "png"]
 )
 
 if uploaded_file is not None:
 
-    image = Image.open(uploaded_file)
+    image = Image.open(uploaded_file).convert("RGB")
 
     st.image(
         image,
@@ -220,36 +139,49 @@ if uploaded_file is not None:
 
     if st.button("Predict Age and Gender", type="primary"):
 
-        with st.spinner("Analyzing image..."):
+        try:
 
-            try:
-                result = predict_image(image)
+            with st.spinner("Analyzing image..."):
 
-                if result is not None:
+                model = load_prediction_model()
 
-                    gender, age, confidence = result
+                gender, age, probability = predict_age_gender(
+                    model,
+                    image
+                )
 
-                    st.subheader("Prediction Results")
+            st.success("Prediction Completed!")
 
-                    col1, col2 = st.columns(2)
+            col1, col2 = st.columns(2)
 
-                    with col1:
-                        st.metric(
-                            "Predicted Gender",
-                            gender
-                        )
+            with col1:
+                st.metric(
+                    "Predicted Gender",
+                    gender
+                )
 
-                    with col2:
-                        st.metric(
-                            "Predicted Age",
-                            f"{age:.0f} years"
-                        )
+            with col2:
+                st.metric(
+                    "Predicted Age",
+                    f"{age} years"
+                )
 
-                    st.metric(
-                        "Gender Confidence",
-                        f"{confidence:.2f}%"
-                    )
+            st.divider()
 
-            except Exception as e:
-                st.error(f"Prediction error: {e}")
+            st.write(
+                f"Female probability: {probability * 100:.2f}%"
+            )
 
+            st.write(
+                f"Male probability: {(1 - probability) * 100:.2f}%"
+            )
+
+        except Exception as e:
+
+            st.error(f"Prediction Error: {str(e)}")
+
+st.divider()
+
+st.caption(
+    "Age and Gender Detection using Convolutional Neural Network (CNN)"
+)
